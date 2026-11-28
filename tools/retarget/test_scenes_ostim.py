@@ -42,6 +42,10 @@ with tempfile.TemporaryDirectory() as d:
 
 # Delta of Venus: speeds as named entries, clips in the OSA-era meshes/0SA/mod/0Sex/anim
 want("named speeds", ng.speed_list({"medium": {"animation": "A"}, "x": "junk"}), [{"animation": "A"}])
+# OStim NG's autoAdvance walk-in plays into its destination (Delta of Venus' goto-b looped and snapped back)
+want("autoAdvance is a transition", ng.next_of({"autoAdvance": True, "autoAdvanceDestination": "M3P-01"}), "M3P-01")
+want("autoAdvance off is not", ng.next_of({"autoAdvance": False, "autoAdvanceDestination": "M3P-01"}), None)
+want("OStim's destination", ng.next_of({"destination": "D"}), "D")
 want("listed speeds", ng.speed_list([{"animation": "A"}, "junk"]), [{"animation": "A"}])
 want("no speeds", ng.speed_list(None), [])
 with tempfile.TemporaryDirectory() as root:

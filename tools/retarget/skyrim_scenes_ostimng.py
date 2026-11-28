@@ -66,6 +66,14 @@ def clip_files(root, pack="ostimng"):
     return out
 
 
+def next_of(j):
+    """the scene a transition plays into: OStim's destination, or OStim NG's autoAdvance one (Delta of Venus'
+    walk-ins: read as loops, they walked forward and snapped back)"""
+    if j.get("destination"):
+        return j["destination"]
+    return j.get("autoAdvanceDestination") if j.get("autoAdvance") else None
+
+
 def speed_list(speeds):
     """a scene's speeds: a list, or (Delta of Venus) named entries {"medium": {...}} in file order"""
     if isinstance(speeds, dict):
@@ -91,7 +99,7 @@ def read_scene(path, root):
         "start": speeds[0]["animation"] if speeds else None,
         "anims": speeds,
         "goes": sorted({n["destination"] for n in j.get("navigations", []) if n.get("destination")}
-                       | ({j["destination"]} if j.get("destination") else set())),
+                       | ({next_of(j)} if next_of(j) else set())),
         "actions": j.get("actions", []),
     }
 
@@ -277,7 +285,7 @@ def scene_list(pack_dir, root, list_json=port_list.OUT_JSON):
                 if fix:
                     row["posture"], row["postureFrom"] = fix, "fix"
                 actors.append(row)
-            transition = bool(j.get("destination"))
+            transition = bool(next_of(j))
             s = {
                 "id": sid,
                 "name": tr.get(j.get("name", "").lower(), j.get("name", "").lstrip("$")),
@@ -291,7 +299,7 @@ def scene_list(pack_dir, root, list_json=port_list.OUT_JSON):
                             "display": float(sp["displaySpeed"]) if sp.get("displaySpeed") is not None else None}
                            for sp in speed_list(j.get("speeds")) if sp.get("animation")],
                 "transition": transition,
-                "next": j.get("destination") if transition else None,
+                "next": next_of(j),
                 "length": float(j["length"]) if transition and j.get("length") else None,
                 "moves": [dict({"to": nv["destination"], "label": nav_label(nv.get("description"), tr)},
                                **({"priority": nv["priority"]} if isinstance(nv.get("priority"), int) else {}))
