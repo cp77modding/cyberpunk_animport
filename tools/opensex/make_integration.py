@@ -3,6 +3,8 @@ clips.json and integration.json under the pack's data/scenes/integrations/<pack>
 archive/pc/mod/<pack>_ncn.archive. The mod's own packs and files are never written.
 
   python tools/opensex/make_integration.py --pack <name> [--name "Shown name"] [--link URL] [--force]
+  python tools/opensex/make_integration.py --pack <name> --workspots-only    the workspots again, over the scene files
+                                                                              as they are (a generated transition added)
 
 The scenes are scene_files.py's, built over every build.json source up to this one, so a scene made only of an earlier
 pack's clips stays that pack's and a move into it keeps that pack's id. This pack's ids become integrations.<pack>.*.
@@ -140,6 +142,24 @@ def build_workspots(scenes, clips, local, pack, out_archive):
     return named
 
 
+def workspots_only(a, names, folder):
+    """the pack's workspot archive over its scene files and clips.json on disk; integration.json's list follows"""
+    scenes = {}
+    for f in glob.glob(os.path.join(folder, "**", "*.json"), recursive=True):
+        if os.path.basename(f) not in ("clips.json", "integration.json"):
+            s = json.load(open(f, encoding="utf-8"))
+            scenes[s["id"]] = s
+    clips = json.load(open(os.path.join(folder, "clips.json"), encoding="utf-8"))
+    archive = os.path.join(a.anims, a.pack, "archive", "pc", "mod", a.pack + "_ncn.archive")
+    workspots = build_workspots(scenes, clips, depot_index(a.anims, names), a.pack, archive)
+    path = os.path.join(folder, "integration.json")
+    meta = json.load(open(path, encoding="utf-8"))
+    if meta.get("workspots") != workspots:
+        meta["workspots"] = workspots
+        write_json(path, meta)
+    print("%s: workspots over %d scenes" % (a.pack, len(scenes)))
+
+
 def write_json(path, doc):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
@@ -154,17 +174,19 @@ def main():
     ap.add_argument("--link", default="")
     ap.add_argument("--anims", default=scene_files.ANIMS)
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--workspots-only", action="store_true")
     a = ap.parse_args()
     order = [p for p, _ in scene_files.packs()]
     if a.pack not in order:
         sys.exit("%s is no source in build.json" % a.pack)
     names = order[:order.index(a.pack) + 1]
     folder = os.path.join(a.anims, a.pack, scene_files.SCENES_REL, "integrations", a.pack)
-    if os.path.isdir(folder) and os.listdir(folder) and not a.force:
-        sys.exit("%s exists and is hand-edited from here on; --force to regenerate" % folder)
     if not os.path.isfile(mpw.CLI):
         sys.exit("WolvenKit CLI not found: %s" % mpw.CLI)
-
+    if a.workspots_only:
+        return workspots_only(a, names, folder)
+    if os.path.isdir(folder) and os.listdir(folder) and not a.force:
+        sys.exit("%s exists and is hand-edited from here on; --force to regenerate" % folder)
     every, clips, report, notes = scene_files.build(a.anims, names)
     scenes = as_integration(every, a.pack)
     if not scenes:

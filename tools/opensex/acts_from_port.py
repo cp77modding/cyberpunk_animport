@@ -129,17 +129,15 @@ def acts_of(actions, ours):
     return uniq, kinds
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("pack")
-    ap.add_argument("port_zip")
-    ap.add_argument("--write", action="store_true")
-    a = ap.parse_args()
-    src = build_config.source(a.pack)
+def match(pack, port_zip):
+    """(scenes {family: [(file, stage, (port anim, {port actor: our side}) | None)]}, report, the port's read):
+    each of our stages matched to the port's by its clips' bytes, else by its stage number"""
+    src = build_config.source(pack)
     sp.PORT = src["run"]
     rows = {r["clip"]: r for r in sp.manifest()}
-    clips, actions, port_scenes, anim_of = read_port(a.port_zip)
-    folder = os.path.join(build_config.load()["packs"], a.pack, SCENES, a.pack)
+    port = read_port(port_zip)
+    clips, actions = port[0], port[1]
+    folder = os.path.join(build_config.load()["packs"], pack, SCENES, pack)
     report, scenes = collections.Counter(), collections.defaultdict(list)
     for f in sorted(glob.glob(os.path.join(folder, "*", "s*.json"))):
         s = json.load(open(f, encoding="utf-8"))
@@ -168,6 +166,16 @@ def main():
                 stages[k] = (f, s, (anim, {int(i): v for i, v in json.loads(ours).items()}))
                 report["stages the port does not have: left as they are"] -= 1
                 report["stages from the port by name"] += 1
+    return scenes, report, port
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("pack")
+    ap.add_argument("port_zip")
+    ap.add_argument("--write", action="store_true")
+    a = ap.parse_args()
+    scenes, report, (clips, actions, port_scenes, anim_of) = match(a.pack, a.port_zip)
     our_of_anim = {m[0]: s["id"] for stages in scenes.values() for _, s, m in stages if m}
     our_id = lambda name: our_of_anim.get(anim_of.get((name or "").lower()))   # noqa: E731
     ids = {s["id"] for stages in scenes.values() for _, s, _ in stages}

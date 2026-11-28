@@ -37,7 +37,7 @@ FACE = ["head", "eyes"]             # 30, 31, 44, 55: an oral act's giver
 # OpenSex's class code of a sex stage, at any head count: everyone in it undressed when it has no rated acts.
 SEX_CLASSES = {"sx", "bj", "boj", "hj", "fj", "vj", "cr", "po"}
 SEX_TAGS = {"doggystyle", "missionary", "cowgirl", "facesitting"}   # the same for a scene tagged with a sex position
-SIDE = {"a": 0, "b": 1}   # an act's sides (scene_files.SIDES); anything else names nobody
+SIDE = {c: i for i, c in enumerate("abcdefgh")}   # an act's sides, a cast of up to 8 (scene_list's); anything else names nobody
 
 
 def strip_of(s):
@@ -49,9 +49,10 @@ def strip_of(s):
         for a in acts:
             giver, taker = SIDE.get(a.get("actor"), -1), SIDE.get(a.get("target"), -1)
             if 0 <= taker < n:
-                out[taker].update(BODY)
+                out[taker].update(BODY + (FACE if a.get("type") == "mutual_oral" else []))   # a 69's target licks too
             if 0 <= giver < n:
-                out[giver].update(BODY if a.get("type") == "penetrative" else FACE if a.get("type", "").startswith("oral") else [])
+                out[giver].update(BODY if a.get("type") in ("penetrative", "grinding", "mutual_oral") else [])
+                out[giver].update(FACE if a.get("type", "").startswith("oral") or a.get("type") == "mutual_oral" else [])
         # only somebody touching themselves (a jerk to her face, her butt): it is done over everyone's bare body
         if all(a.get("actor") in SIDE and a.get("actor") == a.get("target") for a in acts):
             for st in out:
