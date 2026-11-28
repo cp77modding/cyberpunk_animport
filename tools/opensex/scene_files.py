@@ -60,7 +60,9 @@ def packs():
 def read_clips(anims, names=None):
     """{ref: {sex: {npc, player}}}, and {pack: {clip: [(set, ref)]}}"""
     clips, refs = {}, {}
-    for pack in names or [p for p, _ in packs()]:
+    # every source by default, less one ported but never packed: it has no archive, so no clips to name yet
+    every = [p for p, _ in packs() if os.path.isfile(os.path.join(anims, p, "source-map.json"))]
+    for pack in names or every:
         rows = json.load(open(os.path.join(anims, pack, "source-map.json"), encoding="utf-8"))
         for ref, r in scene_list.clip_refs(pack, rows):
             for s in r["sets"]:

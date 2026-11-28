@@ -127,5 +127,19 @@ check(scene_list.clip_refs("p", [{"clip": "c", "sets": ["p\\anims\\npc\\x_ma.ani
       scene_list.clip_refs("p", [{"clip": "d", "sets": ["p\\anims\\npc\\x_ma.anims"]}])[0][0] == "p/d",
       "a clip name two sets share takes its set; a lone one does not")
 
+# a source ported but never packed has no folder: reading every pack's clips skips it (Anub's pack step died on
+# Delta of Venus' missing source-map.json)
+with tempfile.TemporaryDirectory() as tmp:
+    os.makedirs(os.path.join(tmp, "packed"))
+    with open(os.path.join(tmp, "packed", "source-map.json"), "w") as fh:
+        json.dump([{"clip": "c", "sets": ["packed\\anims\\npc\\x_ma.anims"]}], fh)
+    real = sf.packs
+    sf.packs = lambda: [("packed", "P"), ("ported_only", "Q")]
+    try:
+        clips, _ = sf.read_clips(tmp)
+        check(list(clips) == ["packed/c"], "a source never packed is skipped, a packed one read")
+    finally:
+        sf.packs = real
+
 print("\n%d failure(s)" % len(fails))
 sys.exit(1 if fails else 0)
