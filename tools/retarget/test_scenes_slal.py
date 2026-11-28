@@ -58,6 +58,11 @@ want("a name that is only the tag stays", sl.shown_name({"id": "Anubs_x", "name"
 want("no tag, name kept", sl.shown_name({"id": "lustcowgirl", "name": "Lust Cowgirl"}), "Lust Cowgirl")
 want("open floor", sl.furniture_of(["missionary"], "Anubs_missionary_r Missionary"), (None, False))
 
+# a front end's pick: one scene of a file, by id, not the whole file
+three = [{"id": "Anubs_ABG"}, {"id": "Anubs_Cowgirl"}, {"id": "Anubs_Doggy"}]
+want("one picked", [s["id"] for s in sl.pick(three, ["anubs_cowgirl"])], ["Anubs_Cowgirl"])
+want("none picked = all", len(sl.pick(three, None)), 3)
+
 for x in fails:
     print("FAIL " + x)
 print("%d checks failed" % len(fails) if fails else "ok")

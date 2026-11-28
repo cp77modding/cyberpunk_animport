@@ -176,14 +176,26 @@ def padder(hkxc, skel_dir, out_dir):
     return make_pad
 
 
-def build(root, pack, skel_dir, make_pad=None):
+def pick(scenes, only):
+    """the scenes a front end picked by id (one file holds many, so the file alone is not a selection); all if none"""
+    if not only:
+        return scenes
+    want = {x.lower() for x in only}
+    return [s for s in scenes if s["id"].lower() in want]
+
+
+def build(root, pack, skel_dir, make_pad=None, skip_tags=(), only=None):
     events = fnis_events(root)
-    scenes = read_scenes(root)
-    kept, dropped, missing = [], [], []
+    scenes = pick(read_scenes(root), only)
+    kept, dropped, missing, by_tag = [], [], [], []
+    skip = {t.lower() for t in skip_tags}
     clips = {}   # key -> {path, sex set, shared, set}
     for s in scenes:
         if not s["human"]:
             dropped.append((s["id"], s["races"]))
+            continue
+        if skip & set(s["tags"]):   # the source's skip_tags: a prop we have no mesh for, a scene left out
+            by_tag.append((s["id"], sorted(skip & set(s["tags"]))))
             continue
         sset = set_name(s["id"])
         multi = len(s["actors"]) > 1
@@ -226,7 +238,15 @@ def build(root, pack, skel_dir, make_pad=None):
             work.append(row)
             sets += [row["npcSet"], row["playerSet"]]
         source.append({"clip": key, "source": f, "tracks": tracks, "sex": sorted(sx) or None, "sets": sets})
-    return work, kept, source, {"creature": dropped, "no clip": sorted(set(missing)), "no skeleton": skipped}
+    # a scene that lost an actor's clip to its skeleton would play with somebody missing: it goes whole
+    lost = {clips[k]["set"] for k, c in clips.items() if rel(c["path"], root) in {f for f, _ in skipped}}
+    if lost:
+        kept = [s for s in kept if set_name(s["id"]) not in lost]
+        work = [r for r in work if r["npcSet"].split("\\")[-1].rsplit("_", 1)[0] not in lost]
+        live = {r["key"] for r in work}
+        source = [r for r in source if r["clip"] in live]
+    return work, kept, source, {"creature": dropped, "tag": by_tag, "no clip": sorted(set(missing)),
+                                "no skeleton": skipped}
 
 
 # a word in a stage's tags or the scene's id or name -> NightCityNet's furniture; a sofa is its couch place's bench
@@ -346,12 +366,15 @@ def main():
     tools = build_config.load()["tools"]
     ap.add_argument("--skeletons", default=tools["skeletons"])
     ap.add_argument("--hkxc", default=tools["hkxc"])
+    ap.add_argument("--scenes", help="file of scene ids, one per line: port only these")
     a = ap.parse_args()
+    only = [ln.strip() for ln in open(a.scenes, encoding="utf-8") if ln.strip()] if a.scenes else None
     for f in {v for m in SKELETONS.values() for v in m.values()}:
         if not os.path.isfile(os.path.join(a.skeletons, f)):
             sys.exit("missing skeleton %s in %s" % (f, a.skeletons))
     pads = padder(a.hkxc, a.skeletons, os.path.join(os.path.abspath(a.out), "skel"))
-    work, scenes, source, skipped = build(a.input, a.pack, a.skeletons, pads)
+    skip_tags = build_config.load()["sources"].get(a.pack, {}).get("skip_tags", [])
+    work, scenes, source, skipped = build(a.input, a.pack, a.skeletons, pads, skip_tags, only)
     os.makedirs(a.out, exist_ok=True)
     for name, data in (("manifest.json", work), ("scenes.json", scenes), ("source-map.json", source)):
         with open(os.path.join(a.out, name), "w", encoding="utf-8", newline="\n") as fh:
@@ -361,8 +384,9 @@ def main():
         json.dump(skipped, fh, indent=1, ensure_ascii=False)
     print("%d scenes kept, %d clips -> %d bakes in %d npc sets" %
           (len(scenes), len(source), len(work), len({r["npcSet"] for r in work})))
-    print("skipped: %d creature scenes, %d events with no .hkx, %d clips with no skeleton (skipped.json)" %
-          (len(skipped["creature"]), len(skipped["no clip"]), len(skipped["no skeleton"])))
+    print("skipped: %d creature scenes, %d by skip_tags, %d events with no .hkx, %d clips with no skeleton "
+          "(skipped.json)" % (len(skipped["creature"]), len(skipped["tag"]), len(skipped["no clip"]),
+                              len(skipped["no skeleton"])))
 
 
 if __name__ == "__main__":
