@@ -106,5 +106,18 @@ if not np.array_equal(r2, rot) or not np.array_equal(moved[0], before[0]):
 
 for f in fails:
     print("FAIL", f)
+# A pack whose port never finished (no manifest) is left out, so another pack's pair fit still runs
+import tempfile  # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:
+    done, failed = os.path.join(tmp, "done"), os.path.join(tmp, "failed")
+    os.makedirs(done)
+    os.makedirs(failed)
+    open(os.path.join(done, "manifest.json"), "w").write("[]")
+    got = pr.ported({"a": {"pack": "x/done_pack", "run": done, "input": "i"},
+                     "b": {"pack": "x/failed_pack", "run": failed, "input": "i"}})
+    if sorted(got) != ["done_pack"]:
+        fails.append("a pack with no manifest was not left out: %s" % sorted(got))
+
 print("test_pair_reach:", "FAILED" if fails else "ok")
 sys.exit(1 if fails else 0)

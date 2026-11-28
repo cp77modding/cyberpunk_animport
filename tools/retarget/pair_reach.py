@@ -26,8 +26,14 @@ import skyrim_retarget as sr  # noqa: E402
 _cfg = sp.build_config.load()
 ANIMS = _cfg["packs"]
 SCENES_REL = r"bin\x64\plugins\cyber_engine_tweaks\mods\nightcitynet\data\scenes"
-# pack name -> (run folder, source input), every build.json source
-PORTS = {os.path.basename(s["pack"]): (s["run"], s["input"]) for s in _cfg["sources"].values()}
+def ported(sources):
+    """pack name -> (run folder, source input) for every source that has been ported: one with no manifest yet (a
+    run that failed, or never ran) has no clips to pair, and is no reason for another pack's pair fit to fail"""
+    return {os.path.basename(s["pack"]): (s["run"], s["input"]) for s in sources.values()
+            if os.path.isfile(os.path.join(s["run"], "manifest.json"))}
+
+
+PORTS = ported(_cfg["sources"])
 CFG = {"hkxc": _cfg["tools"]["hkxc"], "blender_hkx": _cfg["tools"]["blender_hkx"]}
 PELV, HEAD = "NPC Pelvis [Pelv]", "NPC Head [Head]"
 MIN_FIX = 0.02    # m: closer than this to the source is left alone

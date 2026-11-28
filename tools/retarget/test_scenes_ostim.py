@@ -40,6 +40,23 @@ with tempfile.TemporaryDirectory() as d:
     want("a stage with no tags rates from them", [x["type"] for x in sl.rate(s["anims"][1]["tags"] or s["tags"],
                                                                             ["f", "m"])[1]], ["penetrative"])
 
+# Delta of Venus: speeds as named entries, clips in the OSA-era meshes/0SA/mod/0Sex/anim
+want("named speeds", ng.speed_list({"medium": {"animation": "A"}, "x": "junk"}), [{"animation": "A"}])
+want("listed speeds", ng.speed_list([{"animation": "A"}, "junk"]), [{"animation": "A"}])
+want("no speeds", ng.speed_list(None), [])
+with tempfile.TemporaryDirectory() as root:
+    sd = os.path.join(root, ng.SCENES, "FG3D", "Sx")
+    ad = os.path.join(root, ng.OSA, "FG3D", "Sx")
+    os.makedirs(sd)
+    os.makedirs(ad)
+    json.dump({"speeds": {"medium": {"animation": "Kiss_S2"}}, "actors": [{}, {}]},
+              open(os.path.join(sd, "Kiss.json"), "w"))
+    open(os.path.join(ad, "Kiss_S2_0.hkx"), "wb").close()
+    s = ng.read_scene(os.path.join(sd, "Kiss.json"), root)
+    want("a named-speeds scene's animation", [a["animation"] for a in s["anims"]], ["Kiss_S2"])
+    want("an OSA-folder clip is found", [k for _, k in ng.clip_files(root, "dov")], ["kiss_s2_0"])
+    want("OStimNG itself does not read 0SA", list(ng.clip_files(root, "ostimng")), [])
+
 for x in fails:
     print("FAIL " + x)
 print("%d checks failed" % len(fails) if fails else "ok")

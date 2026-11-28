@@ -26,6 +26,7 @@ from skyrim_scenes import source_sex  # noqa: E402
 
 ANIMS = os.path.join("meshes", "actors", "character", "animations")
 SCENES = os.path.join("SKSE", "Plugins", "OStim", "scenes")
+OSA = os.path.join("meshes", "0SA", "mod", "0Sex", "anim")
 
 
 def data_dir(root):
@@ -51,16 +52,25 @@ SKELETONS = {97: {"m": "skeleton.hkx", "f": "femskeleton.hkx"}, 99: {"m": "skele
 def clip_files(root, pack="ostimng"):
     """{(set, key): file info} for every .hkx; a clip is unique within its set, not across OStim/."""
     out = {}
-    base = anim_root(root, pack)
-    for d, _, fs in os.walk(base):
+    # an OSA-era pack (Delta of Venus) keeps its clips in meshes/0SA/mod/0Sex/anim, beside or instead of animations/
+    bases = [anim_root(root, pack)] + ([os.path.join(data_dir(root), OSA)] if pack != "ostimng" else [])
+    for base, d, fs in ((b, d, fs) for b in bases for d, _, fs in os.walk(b)):
         for f in fs:
             if f.lower().endswith(".hkx"):
                 parts = os.path.relpath(d, base).split(os.sep)
-                group = "_".join(parts[:3]).lower()
+                # an OSA set gets its own prefix: the same three folders under animations/ are another set
+                group = ("0sa_" if base.endswith(OSA) else "") + "_".join(parts[:3]).lower()
                 path = os.path.join(d, f)
                 out[(group, f[:-4].lower())] = {"file": os.path.relpath(path, root).replace(os.sep, "/"),
                                                 "stem": f[:-4], "set": group, "path": path}
     return out
+
+
+def speed_list(speeds):
+    """a scene's speeds: a list, or (Delta of Venus) named entries {"medium": {...}} in file order"""
+    if isinstance(speeds, dict):
+        return [s for s in speeds.values() if isinstance(s, dict)]
+    return [s for s in speeds or [] if isinstance(s, dict)]
 
 
 def read_scene(path, root):
@@ -68,7 +78,7 @@ def read_scene(path, root):
     actors = [{"position": i, "intendedSex": a.get("intendedSex"), "tags": a.get("tags", []),
                "feetOnGround": a.get("feetOnGround")} for i, a in enumerate(j.get("actors", []))]
     speeds = [{k: s[k] for k in ("animation", "playbackSpeed", "displaySpeed") if k in s}
-              for s in j.get("speeds", []) if s.get("animation")]
+              for s in speed_list(j.get("speeds")) if s.get("animation")]
     return {
         "id": os.path.splitext(os.path.basename(path))[0],
         "file": os.path.relpath(path, root).replace(os.sep, "/"),
@@ -279,7 +289,7 @@ def scene_list(pack_dir, root, list_json=port_list.OUT_JSON):
                 "speeds": [{"clips": [ref(sp["animation"], i) for i in range(n)],
                             "playback": float(sp.get("playbackSpeed", 1.0)),
                             "display": float(sp["displaySpeed"]) if sp.get("displaySpeed") is not None else None}
-                           for sp in j.get("speeds", []) if sp.get("animation")],
+                           for sp in speed_list(j.get("speeds")) if sp.get("animation")],
                 "transition": transition,
                 "next": j.get("destination") if transition else None,
                 "length": float(j["length"]) if transition and j.get("length") else None,
