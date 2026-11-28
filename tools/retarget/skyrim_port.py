@@ -315,6 +315,8 @@ def _clips(rows):
 def stage_clips(a):
     # V's set is baked from the npc clips, so --only on a player set selects its npc rows too
     rows = [r for r in manifest() if any(a.only.lower() in r[k].lower() for k in ("npcSet", "playerSet"))]
+    holds = [r for r in rows if r.get("holdOf")]
+    rows = [r for r in rows if not r.get("holdOf")]
     cfg = {"source": a.source_root, "hkxc": a.hkxc, "blender_hkx": a.blender_hkx, "port": PORT}
     # the bodies of one decode go to one worker, so two never decode the same clip at once
     groups = {}
@@ -336,7 +338,29 @@ def stage_clips(a):
         "%d %s" % (v, k) for k, v in sorted(counts.items())), evened))
     for clip, what in failed:
         print("  %s: %s" % (clip, what))
+    for h in holds:
+        if not write_hold(h):
+            failed.append((h["clip"], "its transition's clip %s was not made" % h["holdOf"]))
+            print("  %s: FAILED, its transition's clip %s was not made" % (h["clip"], h["holdOf"]))
+    if holds:
+        print("%d end-pose clips (a transition ported without its next scene holds its last frame)" % len(holds))
     return not failed
+
+
+def write_hold(row):
+    """an end-pose clip: its transition's clip in the same set, the last frame held (skyrim_scenes_ostimng.END)"""
+    src, out = npz_path(dict(row, clip=row["holdOf"])), npz_path(row)
+    if not os.path.isfile(src):
+        return False
+    if os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(src):
+        return True
+    import skyrim_scenes_ostimng as ng
+    with np.load(src) as z:
+        rot, tra, skel = z["rot"], z["tra"], z["skeleton"]
+    np.savez(out + ".tmp.npz", rot=np.repeat(rot[:, -1:], ng.HOLD_FRAMES, 1), tra=np.repeat(tra[:, -1:], ng.HOLD_FRAMES, 1),
+             skeleton=skel)
+    os.replace(out + ".tmp.npz", out)
+    return True
 
 
 def _player_glb(job):
@@ -363,10 +387,21 @@ def stage_glbs(a):
         tg = sr.Target(donor(rig))
         extras = sr.extras_for(tg, rig_json(rig))
         clips = []
-        for r in rows:
+        # an end pose holds its transition's last frame as the set plays it (mesh-solved or slid), so it comes after
+        # every other clip ("x-end_0" sorts before "x_0") and takes nothing of its own, not even a mesh solve
+        for r in [r for r in rows if not r.get("holdOf")] + [r for r in rows if r.get("holdOf")]:
             p = npz_path(r)
             if not os.path.isfile(p):
                 sys.exit("not decoded: %s (run the clips stage)" % p)
+            if r.get("holdOf"):
+                done = {c[0]: c for c in clips}
+                if r["holdOf"] not in done:
+                    sys.exit("end pose %s: its transition's clip %s is not in %s" % (r["clip"], r["holdOf"], depot))
+                _, rot, tra = done[r["holdOf"]]
+                import skyrim_scenes_ostimng as ng
+                n = ng.HOLD_FRAMES
+                clips.append((r["clip"], np.repeat(rot[:, -1:], n, 1), np.repeat(tra[:, -1:], n, 1)))
+                continue
             m = mesh_path(r)
             # solver output older than its clip was solved on a retarget since replaced: the clip plays instead
             if os.path.isfile(m) and os.path.getmtime(m) < os.path.getmtime(p):

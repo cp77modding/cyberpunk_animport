@@ -46,6 +46,18 @@ want("named speeds", ng.speed_list({"medium": {"animation": "A"}, "x": "junk"}),
 want("autoAdvance is a transition", ng.next_of({"autoAdvance": True, "autoAdvanceDestination": "M3P-01"}), "M3P-01")
 want("autoAdvance off is not", ng.next_of({"autoAdvance": False, "autoAdvanceDestination": "M3P-01"}), None)
 want("OStim's destination", ng.next_of({"destination": "D"}), "D")
+# a walk-in ported without its next scene plays into an end pose of its own, not a loop
+walk = {"id": "GoToB", "name": "Walk in", "next": "FG3D/X/M3P-01", "actors": [{"position": 0}, {"position": 1}],
+        "anims": [{"animation": "Go_S2", "clips": ["go_s2_0", "go_s2_1"]}]}
+work = [{"key": "go_s2_0", "clip": "go_s2_0", "npcSet": "p\\a"}, {"key": "go_s2_1", "clip": "go_s2_1", "npcSet": "p\\b"}]
+source = [{"clip": "go_s2_0"}, {"clip": "go_s2_1"}]
+ends = ng.end_scenes([walk], {"gotob"}, work, source)
+want("an end scene for a lone walk-in", [(e["id"], e["anims"][0]["clips"]) for e in ends],
+     [("GoToB-End", ["go_s2-end_0", "go_s2-end_1"])])
+want("its clips copy the walk-in's, holding them", [(r["clip"], r.get("holdOf"), r["npcSet"]) for r in work[2:]],
+     [("go_s2-end_0", "go_s2_0", "p\\a"), ("go_s2-end_1", "go_s2_1", "p\\b")])
+want("and are in the source map", [r["clip"] for r in source[2:]], ["go_s2-end_0", "go_s2-end_1"])
+want("none when its next scene is ported", ng.end_scenes([walk], {"gotob", "m3p-01"}, [], []), [])
 want("listed speeds", ng.speed_list([{"animation": "A"}, "junk"]), [{"animation": "A"}])
 want("no speeds", ng.speed_list(None), [])
 with tempfile.TemporaryDirectory() as root:

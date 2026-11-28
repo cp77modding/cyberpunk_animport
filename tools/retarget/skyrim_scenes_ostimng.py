@@ -74,6 +74,27 @@ def next_of(j):
     return j.get("autoAdvanceDestination") if j.get("autoAdvance") else None
 
 
+# A transition ported without the scene it plays into (a walk-in picked alone) would loop, walking forward and
+# snapping back. It plays into an end-pose scene of its own instead: each actor's last frame, held.
+HOLD_FRAMES = 30
+END = "-End"
+
+
+def scene_name(ref):
+    """a scene's file name from a destination ("FG3D/Sta/.../FG3D-FFM_Mistress3P-01") or a path, lower case"""
+    return ref.replace("\\", "/").split("/")[-1].lower()
+
+
+def alone(j, names):
+    """j is a transition whose next scene is not among `names` (the scene files read)"""
+    nxt = next_of(j)
+    return bool(nxt) and scene_name(nxt) not in names
+
+
+def end_key(anim, position):
+    return "%s%s_%d" % (anim.lower(), END.lower(), position)
+
+
 def speed_list(speeds):
     """a scene's speeds: a list, or (Delta of Venus) named entries {"medium": {...}} in file order"""
     if isinstance(speeds, dict):
@@ -100,6 +121,7 @@ def read_scene(path, root):
         "anims": speeds,
         "goes": sorted({n["destination"] for n in j.get("navigations", []) if n.get("destination")}
                        | ({next_of(j)} if next_of(j) else set())),
+        "next": next_of(j),
         "actions": j.get("actions", []),
     }
 
@@ -195,7 +217,29 @@ def build(root, port_list_json, skel_dir, pack="ostimng"):
         source.append({"clip": key, "source": c["file"], "tracks": tracks, "sex": sorted(sx) or None,
                        "sets": [r[k] for r in work if r["key"] == key and r["file"] == c["file"]
                                 for k in ("npcSet", "playerSet")]})
+    kept += end_scenes(kept, {s["id"].lower() for s in scenes}, work, source)
     return work, kept, source, skipped
+
+
+def end_scenes(kept, names, work, source):
+    """the end-pose scene of each transition whose next scene is not ported, its clips added to `work` and `source`
+    as copies of the transition's with holdOf: the clips stage writes each from its transition's last frame"""
+    out = []
+    for s in kept:
+        if not (s.get("next") and scene_name(s["next"]) not in names and s["anims"]):
+            continue
+        anim = s["anims"][0]
+        clips = []
+        for actor, key in zip(s["actors"], anim["clips"]):
+            hold = end_key(anim["animation"], actor["position"]) if key and not key.startswith("opensex:") else None
+            clips.append(hold)
+            if hold:
+                work += [dict(r, key=hold, clip=hold, holdOf=key) for r in list(work) if r["key"] == key]
+                source += [dict(r, clip=hold) for r in list(source) if r["clip"] == key]
+        out.append(dict(s, id=s["id"] + END, name="%s (end pose)" % (s["name"] or s["id"]), length=None, goes=[],
+                        next=None, start=anim["animation"] + END,
+                        anims=[{"animation": anim["animation"] + END, "playbackSpeed": 1.0, "clips": clips}]))
+    return out
 
 
 # The scene list (scene_list.py). The acts the arousal model rates from OStimNG's action types; a penetrative one names
@@ -259,6 +303,7 @@ def scene_list(pack_dir, root, list_json=port_list.OUT_JSON):
     for ref, r in sl.clip_refs(pack, json.load(open(os.path.join(pack_dir, "source-map.json"), encoding="utf-8"))):
         own.setdefault(r["clip"], []).append((sl.set_body(r["sets"][0])[0], ref))
     tr = read_translations(root)
+    names = {f[:-5].lower() for _, _, fs in os.walk(scene_root(root)) for f in fs if f.endswith(".json")}
     out = []
     for d, _, fs in sorted(os.walk(scene_root(root))):
         for f in sorted(fs):
@@ -316,6 +361,12 @@ def scene_list(pack_dir, root, list_json=port_list.OUT_JSON):
             if j.get("noRandomSelection") is True:
                 s["noRandom"] = True   # never a random start; a menu may still offer it
             out.append(s)
+            if alone(j, names) and s["speeds"]:
+                anim = speed_list(j.get("speeds"))[0]["animation"] + END
+                s["next"] = sid + END.lower()
+                out.append(dict(s, id=s["next"], name="%s (end pose)" % s["name"], transition=False, next=None,
+                                length=None, moves=[], acts=[], noRandom=True,
+                                speeds=[{"clips": [ref(anim, i) for i in range(n)], "playback": 1.0, "display": None}]))
     return out
 
 

@@ -179,7 +179,9 @@ def main():
     order = [p for p, _ in scene_files.packs()]
     if a.pack not in order:
         sys.exit("%s is no source in build.json" % a.pack)
-    names = order[:order.index(a.pack) + 1]
+    # the packs before this one that were packed (one only ported has no archive to read), then this one
+    names = [p for p in order[:order.index(a.pack)]
+             if os.path.isfile(os.path.join(a.anims, p, "source-map.json"))] + [a.pack]
     folder = os.path.join(a.anims, a.pack, scene_files.SCENES_REL, "integrations", a.pack)
     if not os.path.isfile(mpw.CLI):
         sys.exit("WolvenKit CLI not found: %s" % mpw.CLI)
