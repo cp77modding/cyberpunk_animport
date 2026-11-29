@@ -57,6 +57,9 @@ want("an end scene for a lone walk-in", [(e["id"], e["anims"][0]["clips"]) for e
 want("its clips copy the walk-in's, holding them", [(r["clip"], r.get("holdOf"), r["npcSet"]) for r in work[2:]],
      [("go_s2-end_0", "go_s2_0", "p\\a"), ("go_s2-end_1", "go_s2_1", "p\\b")])
 want("and are in the source map", [r["clip"] for r in source[2:]], ["go_s2-end_0", "go_s2-end_1"])
+twin = dict(walk, id="GoToB2")
+ng.end_scenes([twin], {"gotob2"}, work, source)
+want("a second walk-in on the same clip adds no rows", (len(work), len(source)), (4, 4))
 want("none when its next scene is ported", ng.end_scenes([walk], {"gotob", "m3p-01"}, [], []), [])
 want("listed speeds", ng.speed_list([{"animation": "A"}, "junk"]), [{"animation": "A"}])
 want("no speeds", ng.speed_list(None), [])

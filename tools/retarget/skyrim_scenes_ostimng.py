@@ -233,7 +233,7 @@ def end_scenes(kept, names, work, source):
         for actor, key in zip(s["actors"], anim["clips"]):
             hold = end_key(anim["animation"], actor["position"]) if key and not key.startswith("opensex:") else None
             clips.append(hold)
-            if hold:
+            if hold and not any(r["key"] == hold for r in work):   # two walk-ins on one clip share its end pose
                 work += [dict(r, key=hold, clip=hold, holdOf=key) for r in list(work) if r["key"] == key]
                 source += [dict(r, clip=hold) for r in list(source) if r["clip"] == key]
         out.append(dict(s, id=s["id"] + END, name="%s (end pose)" % (s["name"] or s["id"]), length=None, goes=[],
