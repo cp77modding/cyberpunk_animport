@@ -54,15 +54,50 @@ def clip_files(root, pack="ostimng"):
     out = {}
     # an OSA-era pack (Delta of Venus) keeps its clips in meshes/0SA/mod/0Sex/anim, beside or instead of animations/
     bases = [anim_root(root, pack)] + ([os.path.join(data_dir(root), OSA)] if pack != "ostimng" else [])
+    def entry(base, path, name):
+        parts = os.path.relpath(os.path.dirname(path), base).split(os.sep)
+        # an OSA set gets its own prefix: the same three folders under animations/ are another set
+        group = ("0sa_" if base.endswith(OSA) else "") + "_".join(parts[:3]).lower()
+        return (group, name.lower()), {"file": os.path.relpath(path, root).replace(os.sep, "/"), "stem": name,
+                                       "set": group, "path": path}
+
+    lists = []
     for base, d, fs in ((b, d, fs) for b in bases for d, _, fs in os.walk(b)):
         for f in fs:
             if f.lower().endswith(".hkx"):
-                parts = os.path.relpath(d, base).split(os.sep)
-                # an OSA set gets its own prefix: the same three folders under animations/ are another set
-                group = ("0sa_" if base.endswith(OSA) else "") + "_".join(parts[:3]).lower()
-                path = os.path.join(d, f)
-                out[(group, f[:-4].lower())] = {"file": os.path.relpath(path, root).replace(os.sep, "/"),
-                                                "stem": f[:-4], "set": group, "path": path}
+                k, v = entry(base, os.path.join(d, f), f[:-4])
+                out[k] = v
+            elif f.lower().endswith(".txt") and ("animlist" in f.lower() or re.match(r"(?i)fnis_.*_list", f)):
+                lists.append(os.path.join(d, f))
+    # an animation named apart from its file (Bloo's BDG_Lay_Idle_0 plays Lay\L_Idle_0.hkx): the pack's animlist
+    # names the file; a file named for the animation wins
+    for event, path in sorted(listed_files(lists).items()):
+        base = next((b for b in bases if os.path.normcase(path).startswith(os.path.normcase(b) + os.sep)), None)
+        if base:
+            k, v = entry(base, path, event)
+            out.setdefault(k, v)
+    return out
+
+
+LIST_KINDS = ("b", "s", "+", "a", "so", "fu", "fuo", "ofa")
+
+
+def listed_files(lists):
+    """{event: .hkx path} from FNIS-format animlists (ATT_*_animlist.txt, FNIS_*_List.txt): `b -a,Tn Event file.hkx`,
+    the file relative to the list"""
+    out = {}
+    for lst in lists:
+        d = os.path.dirname(lst)
+        for line in open(lst, encoding="utf-8-sig", errors="replace"):
+            parts = line.split()
+            # a line's kind first, as skyrim_scenes_slal.fnis_events reads them: + continues an s / fu sequence
+            words = [w for w in parts[1:] if not w.startswith("-")] if parts and parts[0] in LIST_KINDS else []
+            at = next((i for i, w in enumerate(words) if w.lower().endswith(".hkx")), None)
+            if not at:
+                continue
+            path = os.path.normpath(os.path.join(d, words[at].replace("\\", os.sep)))
+            if os.path.isfile(path):
+                out.setdefault(words[at - 1], path)
     return out
 
 

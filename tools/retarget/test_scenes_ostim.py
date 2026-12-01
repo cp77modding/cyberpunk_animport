@@ -75,6 +75,23 @@ with tempfile.TemporaryDirectory() as root:
     want("a named-speeds scene's animation", [a["animation"] for a in s["anims"]], ["Kiss_S2"])
     want("an OSA-folder clip is found", [k for _, k in ng.clip_files(root, "dov")], ["kiss_s2_0"])
     want("OStimNG itself does not read 0SA", list(ng.clip_files(root, "ostimng")), [])
+with tempfile.TemporaryDirectory() as root:
+    # Bloo's: the animation is named apart from its file, the pack's animlist joins them; two names, one file
+    ad = os.path.join(root, ng.ANIMS, "BDG")
+    os.makedirs(os.path.join(ad, "Lay"))
+    for f in ("L_Idle_0.hkx", "BDG_Own_0.hkx"):
+        open(os.path.join(ad, "Lay", f), "wb").close()
+    open(os.path.join(ad, "ATT_BDG_animlist.txt"), "w", encoding="utf-8-sig").write(
+        "b -Tn BDG_Lay_Idle_0 ..\\BDG\\Lay\\L_Idle_0.hkx\n' a comment\nb -a,Tn BDG_Lay_Again_0 Lay\\L_Idle_0.hkx\n"
+        "b BDG_Gone_0 Lay\\Missing.hkx\nb -Tn BDG_Own_0 Lay\\L_Idle_0.hkx\ns -a BDG_Seq_0 Lay\\BDG_Own_0.hkx\n"
+        "+ -a BDG_Seq_1 Lay\\L_Idle_0.hkx\n")
+    got = ng.clip_files(root, "bdg")
+    want("animlist names find their file (first line past the byte-order mark, a + sequence line)",
+         sorted(k for _, k in got), ["bdg_lay_again_0", "bdg_lay_idle_0", "bdg_own_0", "bdg_seq_0", "bdg_seq_1",
+                                     "l_idle_0"])
+    want("both names play the one file", {got[("bdg_lay", k)]["file"] for k in ("bdg_lay_idle_0", "bdg_lay_again_0")},
+         {"meshes/actors/character/animations/BDG/Lay/L_Idle_0.hkx"})
+    want("a file named for the animation wins", got[("bdg_lay", "bdg_own_0")]["file"].endswith("BDG_Own_0.hkx"), True)
 
 for x in fails:
     print("FAIL " + x)
