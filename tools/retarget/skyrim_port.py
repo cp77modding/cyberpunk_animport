@@ -119,12 +119,12 @@ def run(*cmd, env=None):
 SETS = None    # --sets: the npc sets this run is limited to
 
 
-def manifest():
+def manifest(every=False):
     path = os.path.join(PORT, "manifest.json")
     if not os.path.isfile(path):
         sys.exit("no %s: run the inventory stage first" % path)
     rows = json.load(open(path, encoding="utf-8"))
-    return rows if SETS is None else [r for r in rows if r["npcSet"] in SETS]
+    return rows if SETS is None or every else [r for r in rows if r["npcSet"] in SETS]
 
 
 def sets_of(rows, only):
@@ -584,7 +584,8 @@ def stage_verify(a):
 
 
 def stage_pack(a):
-    sets = sets_of(manifest(), "")
+    # every set, --sets or not: the folders below are cleared whole, so a limited pack lost every other set
+    sets = sets_of(manifest(every=True), "")
     tops = {d.split("\\")[0] for d in sets}
     if len(tops) != 1:
         sys.exit("a pack's sets share one top folder; these have %s" % sorted(tops))
@@ -660,7 +661,7 @@ def merge_clips_json(pack, name):
         print("no clips.json yet: the pack's scene files come next (scene_files.py / make_integration.py)")
         return
     full, _ = scene_files.read_clips(os.path.dirname(os.path.normpath(pack)))
-    for r in manifest():   # a clip the source map does not name (a "-fix" one) is read off the manifest
+    for r in manifest(every=True):   # a clip the source map does not name (a "-fix" one) is read off the manifest
         ref = "%s/%s" % (name, r["clip"])
         if ref not in full or r["sex"] not in full[ref]:
             full.setdefault(ref, {})[r["sex"]] = {"npc": r["npcSet"], "player": r["playerSet"]}
