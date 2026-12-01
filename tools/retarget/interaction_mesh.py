@@ -410,7 +410,7 @@ def length_error(V, bones, l):
 
 
 def solve(src, bones, l_src, l_our, feet, capsules, exempt, after_step=None, steps=N_STEPS, log=print, held=None,
-          names=None, loose=(), ties=(), tie_offset=None, tie_weight=None, pins=(), pin_to=None, touch=()):
+          names=None, loose=(), ties=(), tie_offset=None, tie_weight=None, pins=(), pin_to=None, touch=(), plant=None):
     """the paper's morph: src (F, m, 3) source points; bones [(i, j)] with lengths l_src -> l_our; feet, the points
     whose height stays the source's in the frames held (F, len(feet)) marks, all when None; capsules [(i, j, r)];
     exempt, capsule index pairs never pushed apart (a pair sharing a point never is); after_step(V) puts the virtual
@@ -427,6 +427,8 @@ def solve(src, bones, l_src, l_our, feet, capsules, exempt, after_step=None, ste
     pin_at = lambda a: (1 - a) * src[:, pins] + a * pin_to if pins else None
     base, base_b = mesh_rows(src, bones, loose, pins)
     T = tie_rows(F, m, ties, tie_weight) if ties and tie_weight.max() > 0 else None
+    # standing feet held on their spot (planted); without it a hip sway slid her feet 14 cm where Skyrim's kept 0.3
+    Pl, pl_b = plant_rows(plant, feet, F, m) if plant is not None else (None, None)
     pairs = [(u, v) for u in range(len(capsules)) for v in range(u + 1, len(capsules))
              if not set(capsules[u][:2]) & set(capsules[v][:2]) and frozenset((u, v)) not in exempt]
     V = src.copy()
@@ -435,12 +437,14 @@ def solve(src, bones, l_src, l_our, feet, capsules, exempt, after_step=None, ste
     # neck, her thighs on his) reads as overlap, and pushing it apart broke her hip bones by 4.4 cm in a cowgirl.
     # A pair is pushed only past the source's own overlap in that frame
     allow = np.minimum(pair_gaps(src, *caps)[0], 0)
-    pattern = base if T is None else spm.vstack([base, T]).tocsr()
+    pattern = spm.vstack([base] + [x for x in (T, Pl) if x is not None]).tocsr()
     kkt = KKT(kkt_pattern(pattern, hard_rows(V, bones, feet, l_src, src, held, pins, pin_at(0))[0], pairs, capsules,
                           F, m, [p for t in touch for p in ((t[0], t[1]), (t[2], t[3]))]))
     mesh = (base.T @ base, base.T @ base_b)     # the Laplacian and acceleration rows never change across steps
     if T is not None:
         mesh = (mesh[0] + T.T @ T, mesh[1])
+    if Pl is not None:
+        mesh = (mesh[0] + Pl.T @ Pl, mesh[1] + Pl.T @ pl_b)
     try:                        # nvmath's solver frees its GPU memory only on close: a batch worker runs many clips
         for step in range(1, steps + 1):
             now = mesh if T is None else (mesh[0], mesh[1] + T.T @ tie_b(tie_offset(V), tie_weight))
@@ -776,7 +780,7 @@ def adapt(acts, F, virt, steps=N_STEPS, log=print, skin=None, touch=()):
                 "  untied: every tie weight broke a bone")
         V = solve(src, bones, l_src, l_our, feet, caps, exempt, put_back, steps=steps, log=log, held=held,
                   names=names, loose=loose, ties=ties, tie_offset=tie_offset,
-                  tie_weight=w * np.array([p[5] for p in pair]) if ties else None, touch=pulls)
+                  tie_weight=w * np.array([p[5] for p in pair]) if ties else None, touch=pulls, plant=s_.plant)
         err = length_error(V, bones, l_our)
         if err.max() <= LENGTH_TOL:
             break
