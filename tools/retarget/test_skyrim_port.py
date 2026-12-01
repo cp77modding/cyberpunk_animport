@@ -229,7 +229,7 @@ def pack_cases(tmp, fails):
     saved = sp.PORT, sp.manifest, sp.run, sp.write_scene_list
     sp.PORT = port
     sp.write_scene_list = lambda a, name: None   # its reader needs a real source; scene_list's own test covers it
-    sp.manifest = lambda: [{"npcSet": r"opensex\anims\npc\a_ma.anims", "rig": "man_base", "clip": "a",
+    sp.manifest = lambda every=False: [{"npcSet": r"opensex\anims\npc\a_ma.anims", "rig": "man_base", "clip": "a",
                             "playerSet": r"opensex\anims\player\a_pma.anims", "playerRig": "player_man"}]
     packed = []
     sp.run = lambda *cmd, env=None: (packed.append(1), touch(os.path.join(cmd[4], "opensex.archive"), "")) \
