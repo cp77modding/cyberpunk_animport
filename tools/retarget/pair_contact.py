@@ -434,6 +434,7 @@ def run(base, pack):
     mesh = os.environ.get("MESH") == "1"
     if mesh:
         print("interaction mesh over %d frames, %d actors" % (F, len(acts)))
+        raw = [(a.rot.copy(), a.tra.copy()) for a in acts]
         skin = mesh_skin.points(acts, base, pack, F) if os.environ.get("MESH_SKIN") == "1" else None
         touch = ()
         if os.environ.get("TOUCH_TIES") == "1":     # every touch Skyrim's skin has, tied (opensex-port.md 9.8)
@@ -454,6 +455,8 @@ def run(base, pack):
         if os.environ.get("HANDFIT") == "1":    # his palm onto her skin where Skyrim's is, turned as Skyrim's
             import hand_fit                     # here: hand_fit imports this module
             hand_fit.fit(acts, base, pack, F)
+        for a, (r0, t0) in zip(acts, raw):
+            carry_tail(a, r0, t0, F)
     eff = contacts(acts, F, step)
     if os.environ.get("TOUCHES") == "1":       # Skyrim's touches, area to area, kept or lost on ours
         import touches
@@ -470,6 +473,23 @@ def run(base, pack):
                 worst[2], 100 * worst[0], worst[1], 100 * im.LENGTH_TOL))
     if save:
         save_mesh(port, acts, every)
+
+
+def carry_tail(act, rot0, tra0, F):
+    """an actor longer than the cast's F was solved only on [:F]: its tail gets the solve's change, eased from frame
+    F-1's to frame 0's, so it neither jumps at F nor where the clip loops back (a 127-frame clip beside 81s)"""
+    N = act.rot.shape[1]
+    if N <= F:
+        return
+    d = rg.qmul(act.rot[:, :F], rg.qinv(rot0[:, :F]))
+    a, b = d[:, F - 1], d[:, 0].copy()
+    b[(a * b).sum(-1) < 0] *= -1
+    w = (np.arange(F, N) - F + 1) / (N - F + 1)
+    corr = a[:, None] * (1 - w)[None, :, None] + b[:, None] * w[None, :, None]
+    corr /= np.linalg.norm(corr, axis=-1, keepdims=True)
+    act.rot[:, F:] = rg.qnorm(rg.qmul(corr, rot0[:, F:]))
+    dt = act.tra[:, :F] - tra0[:, :F]
+    act.tra[:, F:] = tra0[:, F:] + dt[:, F - 1, None] * (1 - w)[None, :, None] + dt[:, 0, None] * w[None, :, None]
 
 
 def save_mesh(port, acts, every):
